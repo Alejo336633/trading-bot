@@ -18,6 +18,7 @@ import { calculatePositionSize, canOpenTrade, validateSetup } from './risk.js';
 import { recordEntry, recordExit, updateTrade, getOpenPositions, getPendingEntries, getStats, loadTrades } from './journal.js';
 import { summarizeFill } from './fills.js';
 import { syncTrades, protectTrade } from './sync.js';
+import { normalizeSymbol } from './setups/evaluate.js';
 import { readFileSync } from 'fs';
 
 // Exchange functions the journal sync needs.
@@ -114,6 +115,13 @@ async function executeSetup(setupPath) {
     setup = JSON.parse(readFileSync(setupPath, 'utf-8'));
   } catch {
     console.log(`❌ Cannot read setup file: ${setupPath}`);
+    return;
+  }
+
+  // The daily analyst writes TradingView names (BTCUSD); trade the Binance pair.
+  setup.symbol = normalizeSymbol(setup.symbol) ?? setup.symbol;
+  if (setup.vence && Date.parse(setup.vence) <= Date.now()) {
+    console.log(`❌ Setup expired on ${setup.vence}; not executing.`);
     return;
   }
 

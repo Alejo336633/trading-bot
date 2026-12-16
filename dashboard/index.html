@@ -37,6 +37,17 @@
   .tb-controls label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .tb details { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .tb details p { max-width: 70ch; line-height: 1.5; }
+  .tb-setups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--cds-gap-md); margin-top: var(--cds-gap-md); }
+  .tb-setups h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0; }
+  .tb-mini { position: relative; margin: var(--cds-gap-sm) 0; }
+  .tb-mini svg { display: block; overflow: visible; }
+  .tb-mini text { font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); font-variant-numeric: tabular-nums; }
+  .tb-mini .tick text { fill: var(--cds-text-secondary); }
+  .tb-mini .domain { stroke: var(--cds-chart-axis); }
+  .tb-actions { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; }
+  .tb-btn { min-height: 44px; display: inline-flex; align-items: center; padding: 0 var(--cds-pad-md); border-radius: var(--cds-radius); border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); font: inherit; font-size: var(--cds-font-size-caption); cursor: pointer; text-decoration: none; }
+  .tb-btn:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+  .tb-cmd { display: block; margin: var(--cds-gap-sm) 0 var(--cds-gap-xs); padding: var(--cds-pad-sm); border-radius: var(--cds-radius); background: var(--color-panel); border: 1px solid var(--color-border-line); font-size: var(--cds-font-size-caption); overflow-wrap: anywhere; user-select: all; }
 </style>
 
 <div class="tb">
@@ -131,6 +142,7 @@
         <tbody data-draw="setups"></tbody>
       </table>
     </div>
+    <div class="tb-setups" data-draw="setup-cards" data-source="setups" aria-label="Gráfico de cada setup del analista"></div>
   </section>
 
   <section id="backtest">
@@ -435,6 +447,101 @@
     if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'No se pudo cargar la curva.' : '—'; return; }
     const points = d.data.map((r) => ({ x: new Date(r.fecha), y: +r.capital })).filter((p) => Number.isFinite(p.y));
     tb.line(el, [{ name: 'Capital', color: dash.colors[0], points }], { xFmt: tb.tf('%d %b %Y, %H:%M') });
+  });
+
+  /** Price of the last hours with the setup's entry, stop and target as dashed lines. */
+  /** velas comes as text "ms:close|ms:close". */
+  const parseVelas = (v) => String(v ?? '').split('|').map((p) => p.split(':'))
+    .map(([t, c]) => ({ x: new Date(+t), y: +c })).filter((p) => Number.isFinite(p.y) && !Number.isNaN(+p.x));
+
+  function miniChart(el, r, pts) {
+    el.replaceChildren();
+    const levels = [
+      { name: 'Objetivo', v: +r.objetivo, color: 'var(--color-ok)' },
+      { name: 'Entrada', v: +r.entrada, color: 'var(--cds-chart-reference)' },
+      { name: 'Stop', v: +r.stop, color: 'var(--color-bad)' },
+    ];
+    const width = Math.max(el.clientWidth, 240);
+    const height = 180;
+    const m = { top: 8, right: 4, bottom: 22, left: 4 };
+    const label = (l) => `${l.name} ${tb.format(l.v, 'num')}`;
+    const ext = d3.extent([...pts.map((p) => p.y), ...levels.map((l) => l.v)]);
+    const pad = (ext[1] - ext[0]) * 0.06 || 1;
+    const y = d3.scaleLinear().domain([ext[0] - pad, ext[1] + pad]).range([height - m.bottom, m.top]);
+    const svg = d3.select(el).append('svg').attr('width', width).attr('height', height)
+      .attr('role', 'img').attr('aria-label', `Precio de ${r.par} con ${levels.map(label).join(', ')}`);
+    const probe = svg.append('text').text(label(levels[0]));
+    const labelW = Math.ceil(probe.node().getComputedTextLength()) + 8;
+    probe.remove();
+    const x = d3.scaleTime().domain(d3.extent(pts, (p) => p.x)).range([m.left, width - m.right - labelW]);
+    svg.append('g').attr('transform', `translate(0,${height - m.bottom})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(width / 120))).tickSizeOuter(0).tickFormat(tb.tf('%d %b')));
+    for (const l of levels) {
+      svg.append('line').attr('x1', m.left).attr('x2', width - m.right - labelW).attr('y1', y(l.v)).attr('y2', y(l.v))
+        .style('stroke', l.color).attr('stroke-width', 1.5).attr('stroke-dasharray', '4 3');
+      svg.append('text').attr('x', width - m.right - labelW + 6).attr('y', y(l.v)).attr('dy', '0.35em')
+        .style('fill', l.color).text(label(l));
+    }
+    svg.append('path').datum(pts).attr('fill', 'none').attr('stroke-width', 2).style('stroke', dash.colors[0])
+      .attr('d', d3.line().x((p) => x(p.x)).y((p) => y(p.y)));
+  }
+
+  dash.draw('setup-cards', (el) => {
+    const d = dash.data('setups');
+    tb.settle(el, d.status);
+    el.replaceChildren();
+    if (d.status !== 'ok') return;
+    const dirs = { long: 'compra', short: 'venta' };
+    for (const r of d.data) {
+      const pts = parseVelas(r.velas);
+      if (pts.length < 2) continue;
+      const card = document.createElement('div');
+      card.className = 'tb-card';
+      const h = document.createElement('h3');
+      h.textContent = `${r.par} · ${dirs[r.direccion] ?? r.direccion} · ${tb.day(r.fecha)}`;
+      const note = document.createElement('div');
+      note.className = 'tb-card-note';
+      note.textContent = `Resultado: ${r.evaluacion}${r.vence ? ` · vence ${tb.when(r.vence)}` : ''}`;
+      const chart = document.createElement('div');
+      chart.className = 'tb-mini';
+      card.append(h, note, chart);
+
+      if (r.comando) {
+        const code = document.createElement('code');
+        code.className = 'tb-cmd';
+        code.textContent = r.comando;
+        const help = document.createElement('div');
+        help.className = 'tb-card-note';
+        help.textContent = 'Pégalo en una terminal abierta en la carpeta trading-bot. El bot coloca la orden en Binance testnet con su stop y su objetivo.';
+        card.append(code, help);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'tb-actions';
+      if (r.comando) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tb-btn';
+        btn.textContent = 'Copiar comando (testnet)';
+        btn.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(r.comando); btn.textContent = 'Copiado'; }
+          catch { btn.textContent = 'No se pudo copiar: selecciona el texto de arriba'; }
+        });
+        actions.append(btn);
+      }
+      if (r.tradingview) {
+        const a = document.createElement('a');
+        a.className = 'tb-btn';
+        a.href = r.tradingview;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = 'Abrir en TradingView';
+        actions.append(a);
+      }
+      card.append(actions);
+      el.append(card);
+      miniChart(chart, r, pts);
+    }
+    if (!el.children.length) el.textContent = 'Todavía no hay setups del analista con velas para graficar.';
   });
 
   dash.draw('bt-chart', (el) => {

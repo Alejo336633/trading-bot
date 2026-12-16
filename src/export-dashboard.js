@@ -91,8 +91,18 @@ async function setups(trades) {
   const candles = {};
   for (const pair of new Set(found.map(x => normalizeSymbol(x.s.symbol)).filter(Boolean))) {
     const starts = found.filter(x => normalizeSymbol(x.s.symbol) === pair).map(x => Date.parse(x.s.fecha)).filter(Number.isFinite);
-    if (starts.length) candles[pair] = await loadCandles(pair, '1h', Math.min(...starts) - 2 * 36e5);
+    if (starts.length) candles[pair] = await loadCandles(pair, '1h', Math.min(...starts) - 48 * 36e5);
   }
+
+  // Hourly closes around a setup for its small chart: 48 h before it, until 12 h after it closed (max 240).
+  // Sent as text "ms:close|ms:close" because the dashboard loader turns nested arrays into strings.
+  const velas = (pair, s, ev) => {
+    const start = Date.parse(s.fecha);
+    if (!candles[pair] || !Number.isFinite(start)) return '';
+    const end = ev.cerrado ? ev.cerrado + 12 * 36e5 : Infinity;
+    return candles[pair].filter(c => c.time >= start - 48 * 36e5 && c.time <= end).slice(-240)
+      .map(c => `${c.time}:${c.close}`).join('|');
+  };
 
   return found
     .sort((a, b) => String(b.s.fecha ?? '').localeCompare(String(a.s.fecha ?? '')))
@@ -101,6 +111,9 @@ async function setups(trades) {
       const pair = normalizeSymbol(s.symbol);
       const match = trades.find(t => t.symbol === pair && t.stopLoss === s.stopLoss && t.takeProfit === s.takeProfit);
       const ev = pair && s.fecha ? evaluateSetup(s, candles[pair] ?? []) : { resultado: s.fecha ? 'sin datos' : 'sin fecha', r: null };
+      const tvSymbol = pair ? `BINANCE:${pair.replace('/', '')}` : s.symbol;
+      // Only a long the bot can still place gets a command; it runs on testnet while live mode stays locked.
+      const ejecutable = s.direction === 'long' && pair && ev.resultado === 'esperando' && !match;
       return {
         archivo,
         origen,
@@ -119,6 +132,9 @@ async function setups(trades) {
         ejecutado: match ? 'sí' : 'no',
         resultado_usdt: match ? round(match.pnl) : null,
         motivo: s.reason ?? null,
+        comando: ejecutable ? `node src/bot.js execute "setups/${archivo}"` : null,
+        tradingview: tvSymbol ? `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}&interval=60` : null,
+        velas: pair ? velas(pair, s, ev) : '',
       };
     });
 }
