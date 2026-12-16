@@ -59,3 +59,11 @@ test('analyst symbols map to Binance pairs, others cannot be evaluated', () => {
   assert.equal(normalizeSymbol('BINANCE:ETHUSDT'), 'ETH/USDT');
   assert.equal(normalizeSymbol('ES1!'), null);
 });
+
+test('SPY and QQQ setups are judged with stock candles, futures are not', async () => {
+  const { candleSource } = await import('../src/setups/evaluate.js');
+  assert.deepEqual(candleSource('BTCUSD'), { kind: 'crypto', key: 'BTC/USDT' });
+  assert.deepEqual(candleSource('NASDAQ:QQQ'), { kind: 'stock', key: 'QQQ' });
+  assert.deepEqual(candleSource('spy'), { kind: 'stock', key: 'SPY' });
+  assert.equal(candleSource('ES1!'), null);
+});

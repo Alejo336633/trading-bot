@@ -3,11 +3,13 @@
  *
  *   npm run backtest -- --symbol BTC/USDT --tf 4h --since 2021-01-01 --strategy breakout
  *   npm run backtest -- --all            (both strategies, BTC and ETH, 4h and 1d)
+ *   npm run backtest -- --stocks --since 2015-01-01   (both strategies, SPY and QQQ, daily)
+ *   npm run backtest -- --symbol SPY --tf 1d          (any stock or ETF ticker: daily only)
  *
  * Options: --rr 2  --risk 0.02  --capital 1000  --max-bars 0  --trades
  */
 import { config } from './config.js';
-import { loadCandles } from './backtest/data.js';
+import { loadCandles, loadStockCandles, isStock } from './backtest/data.js';
 import { runBacktest } from './backtest/engine.js';
 import { STRATEGIES } from './backtest/strategies.js';
 
@@ -66,9 +68,10 @@ async function main() {
     maxBars: parseInt(args['max-bars'] || 0, 10),
   };
 
-  const symbols = args.all ? config.pairs : [args.symbol || 'BTC/USDT'];
-  const timeframes = args.all ? ['4h', '1d'] : [args.tf || '4h'];
-  const names = args.all ? Object.keys(STRATEGIES) : [args.strategy || 'breakout'];
+  const stocks = Boolean(args.stocks);
+  const symbols = stocks ? ['SPY', 'QQQ'] : args.all ? config.pairs : [args.symbol || 'BTC/USDT'];
+  const timeframes = stocks ? ['1d'] : args.all ? ['4h', '1d'] : [args.tf || '4h'];
+  const names = args.all || stocks ? Object.keys(STRATEGIES) : [args.strategy || 'breakout'];
   for (const n of names) {
     if (!STRATEGIES[n]) throw new Error(`Estrategia desconocida: ${n} (hay: ${Object.keys(STRATEGIES).join(', ')})`);
   }
@@ -76,7 +79,8 @@ async function main() {
   const summary = [];
   for (const symbol of symbols) {
     for (const tf of timeframes) {
-      const candles = await loadCandles(symbol, tf, since);
+      if (isStock(symbol) && tf !== '1d') throw new Error(`Para acciones solo hay velas diarias: usa --tf 1d (${symbol})`);
+      const candles = isStock(symbol) ? await loadStockCandles(symbol, since) : await loadCandles(symbol, tf, since);
       if (candles.length < 300) throw new Error(`Pocas velas para ${symbol} ${tf}: ${candles.length}`);
       for (const n of names) {
         const strategy = STRATEGIES[n]();

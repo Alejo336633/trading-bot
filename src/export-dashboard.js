@@ -10,10 +10,10 @@ import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { config, isPaper } from './config.js';
-import { loadCandles } from './backtest/data.js';
+import { loadCandles, loadStockCandles } from './backtest/data.js';
 import { runBacktest } from './backtest/engine.js';
 import { STRATEGIES } from './backtest/strategies.js';
-import { evaluateSetup, normalizeSymbol } from './setups/evaluate.js';
+import { evaluateSetup, candleSource } from './setups/evaluate.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'data', 'dashboard');
@@ -87,11 +87,21 @@ async function setups(trades) {
     for (const f of files) found.push({ archivo: sub ? `${sub}/${f}` : f, origen, s: loadJson(resolve(dir, f), {}) });
   }
 
-  // Hourly candles from the earliest dated setup, one download per pair.
+  // Hourly candles from the earliest dated setup, one download per pair or ticker:
+  // Binance for crypto, Yahoo (as traded, not adjusted) for SPY and QQQ.
   const candles = {};
-  for (const pair of new Set(found.map(x => normalizeSymbol(x.s.symbol)).filter(Boolean))) {
-    const starts = found.filter(x => normalizeSymbol(x.s.symbol) === pair).map(x => Date.parse(x.s.fecha)).filter(Number.isFinite);
-    if (starts.length) candles[pair] = await loadCandles(pair, '1h', Math.min(...starts) - 48 * 36e5);
+  const sources = new Map(found.map(x => candleSource(x.s.symbol)).filter(Boolean).map(src => [src.key, src]));
+  for (const src of sources.values()) {
+    const starts = found.filter(x => candleSource(x.s.symbol)?.key === src.key).map(x => Date.parse(x.s.fecha)).filter(Number.isFinite);
+    if (!starts.length) continue;
+    const since = Math.min(...starts) - 48 * 36e5;
+    try {
+      candles[src.key] = src.kind === 'stock'
+        ? await loadStockCandles(src.key, since, { interval: '60m' })
+        : await loadCandles(src.key, '1h', since);
+    } catch (err) {
+      console.warn(`Aviso: sin velas para ${src.key} (${err.message}); sus setups quedan "sin datos".`);
+    }
   }
 
   // Hourly closes around a setup for its small chart: 48 h before it, until 12 h after it closed (max 240).
@@ -108,11 +118,14 @@ async function setups(trades) {
     .sort((a, b) => String(b.s.fecha ?? '').localeCompare(String(a.s.fecha ?? '')))
     .map(({ archivo, origen, s }) => {
       const risk = Math.abs((s.entry ?? 0) - (s.stopLoss ?? 0));
-      const pair = normalizeSymbol(s.symbol);
-      const match = trades.find(t => t.symbol === pair && t.stopLoss === s.stopLoss && t.takeProfit === s.takeProfit);
-      const ev = pair && s.fecha ? evaluateSetup(s, candles[pair] ?? []) : { resultado: s.fecha ? 'sin datos' : 'sin fecha', r: null };
-      const tvSymbol = pair ? `BINANCE:${pair.replace('/', '')}` : s.symbol;
-      // Only a long the bot can still place gets a command; it runs on testnet while live mode stays locked.
+      const src = candleSource(s.symbol);
+      const key = src?.key ?? null;
+      const pair = src?.kind === 'crypto' ? key : null;
+      const match = pair && trades.find(t => t.symbol === pair && t.stopLoss === s.stopLoss && t.takeProfit === s.takeProfit);
+      const ev = key && s.fecha && candles[key] ? evaluateSetup(s, candles[key])
+        : { resultado: s.fecha ? 'sin datos' : 'sin fecha', r: null };
+      const tvSymbol = pair ? `BINANCE:${pair.replace('/', '')}` : key ?? s.symbol;
+      // Only a crypto long the bot can still place gets a command; it runs on testnet while live mode stays locked.
       const ejecutable = s.direction === 'long' && pair && ev.resultado === 'esperando' && !match;
       return {
         archivo,
@@ -134,7 +147,7 @@ async function setups(trades) {
         motivo: s.reason ?? null,
         comando: ejecutable ? `node src/bot.js execute "setups/${archivo}"` : null,
         tradingview: tvSymbol ? `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}&interval=60` : null,
-        velas: pair ? velas(pair, s, ev) : '',
+        velas: key ? velas(key, s, ev) : '',
       };
     });
 }

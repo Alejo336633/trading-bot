@@ -17,7 +17,21 @@ const ALIASES = {
   ETHUSD: 'ETH/USDT', ETHUSDT: 'ETH/USDT', 'ETH/USD': 'ETH/USDT', 'ETH/USDT': 'ETH/USDT',
 };
 
-/** Binance pair for a setup's symbol, or null when it can't be evaluated. */
+/** US ETFs the analyst may save; judged with Yahoo's hourly candles as traded. */
+const STOCKS = { SPY: 'SPY', 'AMEX:SPY': 'SPY', 'NYSEARCA:SPY': 'SPY', QQQ: 'QQQ', 'NASDAQ:QQQ': 'QQQ' };
+
+/**
+ * Where a setup's candles come from: {kind:'crypto', key:'BTC/USDT'},
+ * {kind:'stock', key:'SPY'}, or null when it can't be evaluated (futures, forex…).
+ */
+export function candleSource(symbol) {
+  const pair = normalizeSymbol(symbol);
+  if (pair) return { kind: 'crypto', key: pair };
+  const ticker = STOCKS[String(symbol ?? '').toUpperCase().trim()];
+  return ticker ? { kind: 'stock', key: ticker } : null;
+}
+
+/** Binance pair for a setup's symbol, or null when it isn't a crypto pair the bot trades. */
 export function normalizeSymbol(symbol) {
   if (!symbol) return null;
   const key = String(symbol).toUpperCase().replace(/^BINANCE:/, '').trim();
