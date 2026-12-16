@@ -60,6 +60,12 @@ async function main() {
       await monitorPositions();
       break;
     case 'sync':
+      // --testnet-only lets unattended jobs sync without ever touching a live account.
+      if (args.includes('--testnet-only') && !isPaper()) {
+        console.log('⛔ sync --testnet-only refused: TRADING_MODE is not "paper".');
+        process.exitCode = 1;
+        break;
+      }
       await runSync();
       break;
     case 'protect':
