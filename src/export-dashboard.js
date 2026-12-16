@@ -13,6 +13,7 @@ import { config, isPaper } from './config.js';
 import { loadCandles } from './backtest/data.js';
 import { runBacktest } from './backtest/engine.js';
 import { STRATEGIES } from './backtest/strategies.js';
+import { evaluateSetup, normalizeSymbol } from './setups/evaluate.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'data', 'dashboard');
@@ -76,27 +77,50 @@ function journal() {
   return { rows, curve, estado, trades };
 }
 
-function setups(trades) {
-  const dir = resolve(ROOT, 'setups');
-  let files = [];
-  try { files = readdirSync(dir).filter(f => f.endsWith('.json')); } catch { /* none */ }
-  return files.map((f) => {
-    const s = loadJson(resolve(dir, f), {});
-    const risk = Math.abs((s.entry ?? 0) - (s.stopLoss ?? 0));
-    const match = trades.find(t => t.symbol === s.symbol && t.stopLoss === s.stopLoss && t.takeProfit === s.takeProfit);
-    return {
-      archivo: f,
-      par: s.symbol ?? null,
-      direccion: s.direction ?? null,
-      entrada: round(s.entry),
-      stop: round(s.stopLoss),
-      objetivo: round(s.takeProfit),
-      rr: risk ? round(Math.abs(s.takeProfit - s.entry) / risk) : null,
-      ejecutado: match ? 'sí' : 'no',
-      resultado_usdt: match ? round(match.pnl) : null,
-      motivo: s.reason ?? null,
-    };
-  });
+/** Setups saved by hand in setups/ and by the daily analyst in setups/analista/. */
+async function setups(trades) {
+  const found = [];
+  for (const [sub, origen] of [['', 'manual'], ['analista', 'analista']]) {
+    const dir = resolve(ROOT, 'setups', sub);
+    let files = [];
+    try { files = readdirSync(dir).filter(f => f.endsWith('.json')); } catch { /* none */ }
+    for (const f of files) found.push({ archivo: sub ? `${sub}/${f}` : f, origen, s: loadJson(resolve(dir, f), {}) });
+  }
+
+  // Hourly candles from the earliest dated setup, one download per pair.
+  const candles = {};
+  for (const pair of new Set(found.map(x => normalizeSymbol(x.s.symbol)).filter(Boolean))) {
+    const starts = found.filter(x => normalizeSymbol(x.s.symbol) === pair).map(x => Date.parse(x.s.fecha)).filter(Number.isFinite);
+    if (starts.length) candles[pair] = await loadCandles(pair, '1h', Math.min(...starts) - 2 * 36e5);
+  }
+
+  return found
+    .sort((a, b) => String(b.s.fecha ?? '').localeCompare(String(a.s.fecha ?? '')))
+    .map(({ archivo, origen, s }) => {
+      const risk = Math.abs((s.entry ?? 0) - (s.stopLoss ?? 0));
+      const pair = normalizeSymbol(s.symbol);
+      const match = trades.find(t => t.symbol === pair && t.stopLoss === s.stopLoss && t.takeProfit === s.takeProfit);
+      const ev = pair && s.fecha ? evaluateSetup(s, candles[pair] ?? []) : { resultado: s.fecha ? 'sin datos' : 'sin fecha', r: null };
+      return {
+        archivo,
+        origen,
+        fecha: s.fecha ?? null,
+        vence: s.vence ?? null,
+        par: s.symbol ?? null,
+        direccion: s.direction ?? null,
+        entrada: round(s.entry),
+        stop: round(s.stopLoss),
+        objetivo: round(s.takeProfit),
+        rr: risk ? round(Math.abs(s.takeProfit - s.entry) / risk) : null,
+        riesgo: s.riesgo ?? null,
+        condicion: s.condicion ?? null,
+        evaluacion: ev.resultado,
+        r_resultado: round(ev.r),
+        ejecutado: match ? 'sí' : 'no',
+        resultado_usdt: match ? round(match.pnl) : null,
+        motivo: s.reason ?? null,
+      };
+    });
 }
 
 /** Keep the last point of each ISO week so the curves stay small. */
@@ -163,7 +187,7 @@ async function main() {
     'estado.json': j.estado,
     'operaciones.json': j.rows,
     'capital-testnet.json': j.curve,
-    'setups.json': setups(j.trades),
+    'setups.json': await setups(j.trades),
     'backtest-resumen.json': bt.summary,
     'backtest-curvas.json': bt.curves,
   };

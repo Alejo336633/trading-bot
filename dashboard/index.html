@@ -110,19 +110,23 @@
 
   <section id="setups">
     <h2>Setups</h2>
-    <p class="tb-sub">Cada setup guardado en la carpeta del bot, su relación riesgo/beneficio y si llegó a ejecutarse. Es la base para medir si el analista diario acierta.</p>
+    <p class="tb-sub">Los setups del analista diario se guardan solos; también aparecen los guardados a mano. Para BTC y ETH se revisa con velas de 1 hora si la entrada se activó y si después tocó primero el objetivo o el stop, sin comisiones y sin operar nada.</p>
+    <p class="tb-lead" data-read lang="es">El analista lleva <b data-draw="kpi" data-source="analista" data-field="total" data-row="0" data-fmt="int">—</b> setups guardados: <b data-draw="kpi" data-source="analista" data-field="objetivo" data-row="0" data-fmt="int">—</b> llegaron al objetivo, <b data-draw="kpi" data-source="analista" data-field="stop" data-row="0" data-fmt="int">—</b> al stop y <b data-draw="kpi" data-source="analista" data-field="no_activados" data-row="0" data-fmt="int">—</b> no se activaron. Resultado de los cerrados: <b data-draw="kpi" data-source="analista" data-field="r_total" data-row="0" data-fmt="usd-signed" data-color="sign">—</b> R.</p>
     <div class="tb-table-wrap">
       <table class="tb-table" data-source="setups" data-row-key="archivo">
         <thead><tr>
-          <th data-field="archivo">Setup</th>
+          <th data-field="fecha">Fecha</th>
+          <th data-field="origen">Origen</th>
           <th data-field="par">Par</th>
+          <th data-field="direccion">Dirección</th>
           <th class="tb-num" data-field="entrada">Entrada</th>
           <th class="tb-num" data-field="stop">Stop</th>
           <th class="tb-num" data-field="objetivo">Objetivo</th>
           <th class="tb-num" data-field="rr">R:R</th>
+          <th data-field="riesgo">Riesgo</th>
+          <th data-field="evaluacion">Resultado</th>
+          <th class="tb-num" data-field="r_resultado">R</th>
           <th data-field="ejecutado">Ejecutado</th>
-          <th class="tb-num" data-field="resultado_usdt">Resultado USDT</th>
-          <th data-field="motivo">Motivo</th>
         </tr></thead>
         <tbody data-draw="setups"></tbody>
       </table>
@@ -289,6 +293,19 @@
     fn: (resumen) => resumen.filter((r) => +r.resultado_pct > +r.mantener_pct).length,
   });
 
+  dash.calc('analista', {
+    inputs: ['setups'],
+    title: 'Aciertos del analista',
+    description: 'Setups guardados por el analista diario, cuántos llegaron al objetivo, al stop o no se activaron, y la suma de R de los cerrados.',
+    fn: (setups) => {
+      const a = setups.filter((s) => s.origen === 'analista');
+      const count = (res) => a.filter((s) => s.evaluacion === res).length;
+      const r_total = a.filter((s) => s.evaluacion === 'objetivo' || s.evaluacion === 'stop')
+        .reduce((sum, s) => sum + (+s.r_resultado || 0), 0);
+      return [{ total: a.length, objetivo: count('objetivo'), stop: count('stop'), no_activados: count('no activado'), r_total }];
+    },
+  });
+
   dash.draw('kpi', (el) => {
     const d = dash.data(el.dataset.source);
     tb.settle(el, d.status);
@@ -362,16 +379,21 @@
 
   dash.draw('setups', (tbody) => {
     const d = dash.data('setups');
-    if (d.status !== 'ok' || !d.data.length) return failRow(tbody, d.status, 9);
+    if (d.status !== 'ok' || !d.data.length) return failRow(tbody, d.status, 12);
     tbody.replaceChildren();
+    const dirs = { long: 'compra', short: 'venta' };
+    const resCls = { objetivo: 'tb-good', stop: 'tb-bad' };
     for (const r of d.data) {
       const tr = document.createElement('tr');
-      cell(tr, r.archivo); cell(tr, r.par ?? '—');
+      tr.dataset.key = encodeURIComponent(r.archivo);
+      cell(tr, tb.day(r.fecha)); cell(tr, r.origen ?? '—'); cell(tr, r.par ?? '—');
+      cell(tr, dirs[r.direccion] ?? r.direccion ?? '—');
       cell(tr, tb.format(r.entrada, 'usd'), 'tb-num'); cell(tr, tb.format(r.stop, 'usd'), 'tb-num');
       cell(tr, tb.format(r.objetivo, 'usd'), 'tb-num'); cell(tr, tb.format(r.rr, 'num'), 'tb-num');
+      cell(tr, r.riesgo ?? '—');
+      cell(tr, r.evaluacion ?? '—', resCls[r.evaluacion] ?? '');
+      cell(tr, tb.format(r.r_resultado, 'usd-signed'), signCls(r.r_resultado));
       cell(tr, r.ejecutado ?? '—');
-      cell(tr, tb.format(r.resultado_usdt, 'usd-signed'), signCls(r.resultado_usdt));
-      cell(tr, r.motivo ?? '—');
       tbody.appendChild(tr);
     }
   });

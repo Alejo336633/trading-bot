@@ -12,7 +12,7 @@
     "history": "node src/history.js",
     "backtest": "node src/backtest.js",
     "dashboard:export": "node src/export-dashboard.js",
-    "test": "node --test tests/bot.test.js tests/backtest.test.js"
+    "test": "node --test tests/bot.test.js tests/backtest.test.js tests/setups.test.js"
   },
   "dependencies": {
     "ccxt": "^4.4.0"
