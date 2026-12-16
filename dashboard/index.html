@@ -1,0 +1,430 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+  .tb { display: flex; flex-direction: column; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+  .tb h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+  .tb h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+  .tb-lead { margin: var(--cds-gap-sm) 0 0; max-width: 62ch; line-height: 1.5; }
+  .tb-sub { margin: 0 0 var(--cds-gap-md); color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 62ch; }
+  .tb-asof { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .tb-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
+  .tb-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+  .tb-card-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .tb-card-value { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; margin-top: var(--cds-gap-xs); white-space: nowrap; }
+  .tb-card-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-xs); }
+  .tb-good { color: var(--color-ok); }
+  .tb-bad { color: var(--color-bad); }
+  .tb-alerts { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+  .tb-alert { border: 1px solid var(--color-border-line); border-left: 3px solid var(--color-bad); border-radius: var(--cds-radius); padding: var(--cds-pad-md); background: var(--color-panel); margin: 0; }
+  .tb-alert-ok { border-left-color: var(--color-ok); }
+  .tb-chart { position: relative; min-height: 260px; }
+  .tb-chart svg { display: block; overflow: visible; }
+  .tb-chart .tick text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .tb-chart .domain { stroke: var(--cds-chart-axis); }
+  .tb-chart .tick line { stroke: var(--cds-chart-grid); }
+  .tb-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); font-size: var(--cds-font-size-caption); white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 2; }
+  .tb-tip-muted { color: var(--cds-text-secondary); }
+  .tb-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-bottom: var(--cds-gap-sm); }
+  .tb-swatch { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .tb-swatch-muted { background: var(--cds-chart-muted); }
+  .tb-table-wrap { overflow-x: auto; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+  .tb-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .tb-table th, .tb-table td { padding: var(--cds-pad-sm) var(--cds-pad-md); text-align: left; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .tb-table th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); background: var(--color-panel); }
+  .tb-table td.tb-num, .tb-table th.tb-num { text-align: right; }
+  .tb-table tbody tr:last-child td { border-bottom: 0; }
+  .tb-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-sm); margin-bottom: var(--cds-gap-sm); }
+  .tb-controls label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .tb details { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .tb details p { max-width: 70ch; line-height: 1.5; }
+</style>
+
+<div class="tb">
+  <header id="resumen">
+    <h1>Bot de trading</h1>
+    <p class="tb-lead" data-read lang="es">
+      En testnet el bot lleva <b data-draw="kpi" class="dash-skeleton" data-source="estado" data-field="operaciones_cerradas" data-row="0" data-fmt="int">—</b> operaciones cerradas y un resultado de <b data-draw="kpi" class="dash-skeleton" data-source="estado" data-field="resultado_total" data-row="0" data-fmt="usd-signed">—</b> USDT.
+      En el backtest desde 2021, <b data-draw="calc" class="dash-skeleton" data-source="bt_perdedoras">—</b> de <b data-draw="calc" class="dash-skeleton" data-source="bt_total">—</b> combinaciones terminan con pérdida y <b data-draw="calc" class="dash-skeleton" data-source="bt_superan">—</b> superan a mantener la moneda.
+    </p>
+    <p class="tb-asof">Datos exportados el <span data-draw="exportado" class="dash-skeleton" data-source="estado" data-field="exportado" data-row="0">—</span>. Es dinero de prueba en Binance testnet.</p>
+  </header>
+
+  <section id="alertas" class="tb-alerts" aria-label="Alertas">
+    <p class="tb-alert" data-alert="sinprot" hidden><b data-draw="kpi" data-source="estado" data-field="sin_proteccion" data-row="0" data-fmt="int">—</b> posición abierta sin stop ni objetivo en el exchange. Corre <code>npm start -- protect</code> o ciérrala.</p>
+    <p class="tb-alert" data-alert="limite" hidden>Se alcanzó el límite de pérdida diaria: el bot no abrirá operaciones nuevas hoy.</p>
+    <p class="tb-alert tb-alert-ok" data-alert="ok" hidden>Sin alertas: ninguna posición desprotegida y el límite diario está libre.</p>
+  </section>
+
+  <section id="estado" class="tb-kpis" aria-label="Estado del bot">
+    <div class="tb-card" id="card-capital" data-embeddable>
+      <div class="tb-card-label">Capital en testnet</div>
+      <div class="tb-card-value"><span data-draw="kpi" class="dash-skeleton" data-source="estado" data-field="capital_actual" data-row="0" data-fmt="usd">—</span></div>
+      <div class="tb-card-note">Empezó con <span data-draw="kpi" data-source="estado" data-field="capital_inicial" data-row="0" data-fmt="usd">—</span> USDT</div>
+    </div>
+    <div class="tb-card" id="card-resultado" data-embeddable>
+      <div class="tb-card-label">Resultado acumulado</div>
+      <div class="tb-card-value"><span data-draw="kpi" class="dash-skeleton" data-source="estado" data-field="resultado_total" data-row="0" data-fmt="usd-signed" data-color="sign">—</span></div>
+      <div class="tb-card-note"><span data-draw="kpi" data-source="estado" data-field="operaciones_ganadas" data-row="0" data-fmt="int">—</span> ganadas de <span data-draw="kpi" data-source="estado" data-field="operaciones_cerradas" data-row="0" data-fmt="int">—</span> cerradas</div>
+    </div>
+    <div class="tb-card" id="card-posiciones" data-embeddable>
+      <div class="tb-card-label">Posiciones abiertas</div>
+      <div class="tb-card-value"><span data-draw="kpi" class="dash-skeleton" data-source="estado" data-field="posiciones_abiertas" data-row="0" data-fmt="int">—</span> <span class="tb-card-note">de <span data-draw="kpi" data-source="estado" data-field="posiciones_max" data-row="0" data-fmt="int">—</span></span></div>
+      <div class="tb-card-note">Riesgo por operación: <span data-draw="kpi" data-source="estado" data-field="riesgo_por_operacion_pct" data-row="0" data-fmt="num">—</span> %</div>
+    </div>
+    <div class="tb-card" id="card-perdida" data-embeddable>
+      <div class="tb-card-label">Pérdida de hoy</div>
+      <div class="tb-card-value"><span data-draw="kpi" class="dash-skeleton" data-source="estado" data-field="perdida_hoy" data-row="0" data-fmt="usd">—</span></div>
+      <div class="tb-card-note">Límite diario: <span data-draw="kpi" data-source="estado" data-field="perdida_diaria_max" data-row="0" data-fmt="usd">—</span> USDT</div>
+    </div>
+  </section>
+
+  <section id="curva-testnet" class="tb-card" data-embeddable>
+    <h2>Capital en testnet</h2>
+    <p class="tb-sub">Capital después de cada operación cerrada, en USDT.</p>
+    <div class="tb-chart" data-draw="testnet" data-source="capital-testnet" role="img" aria-label="Capital en testnet después de cada operación cerrada"></div>
+  </section>
+
+  <section id="operaciones">
+    <h2>Operaciones</h2>
+    <p class="tb-sub">Registro del bot en testnet. "Protegida" indica si el stop y el objetivo están colocados en Binance.</p>
+    <div class="tb-table-wrap">
+      <table class="tb-table" data-source="operaciones" data-row-key="id">
+        <thead><tr>
+          <th data-field="id">Operación</th>
+          <th data-field="par">Par</th>
+          <th data-field="estado">Estado</th>
+          <th data-field="apertura">Apertura</th>
+          <th data-field="cierre">Cierre</th>
+          <th class="tb-num" data-field="entrada">Entrada</th>
+          <th class="tb-num" data-field="stop">Stop</th>
+          <th class="tb-num" data-field="objetivo">Objetivo</th>
+          <th class="tb-num" data-field="salida">Salida</th>
+          <th class="tb-num" data-field="resultado_usdt">Resultado USDT</th>
+          <th data-field="motivo_cierre">Cierre por</th>
+          <th data-field="protegida">Protegida</th>
+        </tr></thead>
+        <tbody data-draw="ops"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="setups">
+    <h2>Setups</h2>
+    <p class="tb-sub">Cada setup guardado en la carpeta del bot, su relación riesgo/beneficio y si llegó a ejecutarse. Es la base para medir si el analista diario acierta.</p>
+    <div class="tb-table-wrap">
+      <table class="tb-table" data-source="setups" data-row-key="archivo">
+        <thead><tr>
+          <th data-field="archivo">Setup</th>
+          <th data-field="par">Par</th>
+          <th class="tb-num" data-field="entrada">Entrada</th>
+          <th class="tb-num" data-field="stop">Stop</th>
+          <th class="tb-num" data-field="objetivo">Objetivo</th>
+          <th class="tb-num" data-field="rr">R:R</th>
+          <th data-field="ejecutado">Ejecutado</th>
+          <th class="tb-num" data-field="resultado_usdt">Resultado USDT</th>
+          <th data-field="motivo">Motivo</th>
+        </tr></thead>
+        <tbody data-draw="setups"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="backtest">
+    <h2>Backtest</h2>
+    <p class="tb-sub">Dos reglas mecánicas sobre BTC y ETH desde enero de 2021, con 1,000 USDT, 2 % de riesgo por operación, objetivo 2R y 0.1 % de comisión por lado. "Mantener" es comprar al inicio y no vender, como referencia.</p>
+    <div class="tb-table-wrap">
+      <table class="tb-table" data-source="backtest-resumen" data-row-key="combinacion">
+        <thead><tr>
+          <th data-field="combinacion">Combinación</th>
+          <th class="tb-num" data-field="operaciones">Operaciones</th>
+          <th class="tb-num" data-field="acierto_pct">Acierto %</th>
+          <th class="tb-num" data-field="expectativa_r">Expectativa R</th>
+          <th class="tb-num" data-field="resultado_pct">Resultado %</th>
+          <th class="tb-num" data-field="caida_max_pct">Caída máx. %</th>
+          <th class="tb-num" data-field="peor_racha">Peor racha</th>
+          <th class="tb-num" data-field="mantener_pct">Mantener %</th>
+        </tr></thead>
+        <tbody data-draw="bt-table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="curva-backtest" class="tb-card" data-embeddable>
+    <h2>Curva de una combinación</h2>
+    <p class="tb-sub">Capital semanal de la regla frente a mantener la moneda, en USDT.</p>
+    <div class="tb-controls">
+      <label for="tb-combo">Combinación</label>
+      <select id="tb-combo" class="dash-select" data-draw="combo" data-source="backtest-resumen" aria-label="Combinación del backtest"></select>
+    </div>
+    <div class="tb-legend">
+      <span><span class="tb-swatch" data-draw="swatch"></span>Regla</span>
+      <span><span class="tb-swatch tb-swatch-muted"></span>Mantener</span>
+    </div>
+    <div class="tb-chart" data-draw="bt-chart" data-source="backtest-curvas" role="img" aria-label="Capital semanal de la combinación elegida frente a mantener la moneda"></div>
+  </section>
+
+  <details id="notas">
+    <summary>Cómo leer estos números</summary>
+    <p>Expectativa R es lo que gana o pierde en promedio cada operación, medido en unidades de riesgo: 1R es lo que se pierde si salta el stop. Una expectativa negativa significa que la regla pierde dinero a la larga.</p>
+    <p>El backtest describe el pasado con reglas fijas y no garantiza resultados futuros. Los setups del analista diario son discrecionales y solo se pueden medir registrándolos y contando cómo terminan.</p>
+    <p>Los números se actualizan al correr <code>npm run dashboard:export</code> en la carpeta del bot y volver a subir los archivos.</p>
+  </details>
+</div>
+
+<script>
+  window.tb = (() => {
+    const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
+    const fmt = {
+      usd: (v) => d3.format(',.2f')(v),
+      'usd-signed': (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format(',.2f')(Math.abs(v)),
+      int: (v) => d3.format(',d')(v),
+      num: (v) => d3.format(',~f')(v),
+      pct: (v) => d3.format(',.1f')(v),
+    };
+    const format = (v, kind) => {
+      const n = num(v);
+      return n === null || !Number.isFinite(n) ? '—' : (fmt[kind] || fmt.num)(n);
+    };
+    const es = d3.timeFormatLocale({
+      dateTime: '%A, %e de %B de %Y, %X', date: '%d/%m/%Y', time: '%H:%M:%S', periods: ['a. m.', 'p. m.'],
+      days: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'],
+      shortDays: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
+      months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+      shortMonths: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
+    });
+    const tf = es.format;
+    const utf = es.utcFormat;
+    const dateFmt = tf('%d %b %Y, %H:%M');
+    const dayFmt = tf('%d %b %Y');
+    const when = (v) => (v ? dateFmt(new Date(v)) : '—');
+    const day = (v) => (v ? dayFmt(new Date(v)) : '—');
+    const settle = (el, status) => { if (status !== 'loading') el.classList.remove('dash-skeleton'); };
+
+    /** Line chart: series = [{name, color, points:[{x: Date, y}]}], first series drives the tooltip. */
+    function line(el, series, { yFmt = fmt.usd, xFmt = dayFmt } = {}) {
+      el.replaceChildren();
+      const all = series.flatMap((s) => s.points);
+      if (!all.length) { el.textContent = 'Sin datos todavía.'; return; }
+      const width = Math.max(el.clientWidth, 260);
+      const height = width < 480 ? 220 : 260;
+      const svg = d3.select(el).append('svg').attr('width', width).attr('height', height)
+        .attr('role', 'img').attr('aria-label', el.getAttribute('aria-label') || '');
+      const yExt = d3.extent(all, (p) => p.y);
+      const pad = (yExt[1] - yExt[0]) * 0.08 || Math.abs(yExt[0]) * 0.05 || 1;
+      const y = d3.scaleLinear().domain([yExt[0] - pad, yExt[1] + pad]).nice();
+      const yTicks = y.ticks(5);
+      const axisFmt = d3.format(',~f');
+      const probe = svg.append('g').attr('class', 'tick');
+      const widest = d3.max(yTicks, (t) => probe.append('text').text(axisFmt(t)).node().getComputedTextLength()) || 40;
+      probe.remove();
+      const m = { top: 8, right: 16, bottom: 26, left: Math.ceil(widest) + 12 };
+      const x = d3.scaleTime().domain(d3.extent(all, (p) => p.x)).range([m.left, width - m.right]);
+      y.range([height - m.bottom, m.top]);
+      const xTicks = Math.max(2, Math.floor((width - m.left - m.right) / 90));
+      const [x0, x1] = x.domain();
+      const short = x1 - x0 < 90 * 864e5;
+      const xLabel = tf(short ? '%d %b' : width < 480 ? '%b %y' : '%b %Y');
+      const xVals = short ? [...new Map(x.ticks(xTicks).map((t) => [xLabel(t), t])).values()] : x.ticks(xTicks);
+      svg.append('g').attr('transform', `translate(0,${height - m.bottom})`)
+        .call(d3.axisBottom(x).tickValues(xVals).tickSizeOuter(0).tickFormat(xLabel));
+      svg.append('g').attr('transform', `translate(${m.left},0)`)
+        .call(d3.axisLeft(y).tickValues(yTicks).tickFormat(axisFmt).tickSize(-(width - m.left - m.right)))
+        .call((g) => g.select('.domain').remove());
+      const path = d3.line().x((p) => x(p.x)).y((p) => y(p.y));
+      for (const s of series) {
+        svg.append('path').datum(s.points).attr('fill', 'none').attr('stroke-width', s.width || 2)
+          .style('stroke', s.color).attr('d', path);
+        if (s.points.length < 12) {
+          svg.append('g').selectAll('circle').data(s.points).join('circle')
+            .attr('cx', (p) => x(p.x)).attr('cy', (p) => y(p.y)).attr('r', 3.5).style('fill', s.color);
+        }
+      }
+      const tip = document.createElement('div');
+      tip.className = 'tb-tip'; tip.hidden = true; el.appendChild(tip);
+      const guide = svg.append('line').attr('y1', m.top).attr('y2', height - m.bottom)
+        .style('stroke', 'var(--cds-chart-reference)').attr('visibility', 'hidden');
+      const lead = series[0].points;
+      const bisect = d3.bisector((p) => p.x).center;
+      svg.append('rect').attr('x', m.left).attr('y', m.top).attr('width', width - m.left - m.right)
+        .attr('height', height - m.top - m.bottom).attr('fill', 'transparent')
+        .on('pointermove', (ev) => {
+          const [px] = d3.pointer(ev);
+          const i = bisect(lead, x.invert(px));
+          const p = lead[i]; if (!p) return;
+          guide.attr('x1', x(p.x)).attr('x2', x(p.x)).attr('visibility', 'visible');
+          tip.replaceChildren();
+          const head = document.createElement('div'); head.className = 'tb-tip-muted'; head.textContent = xFmt(p.x); tip.appendChild(head);
+          for (const s of series) {
+            const q = s.points[Math.min(i, s.points.length - 1)];
+            const row = document.createElement('div'); row.textContent = `${s.name}: ${yFmt(q.y)}`; tip.appendChild(row);
+          }
+          tip.hidden = false;
+          const left = Math.min(Math.max(x(p.x) + 12, 0), width - tip.offsetWidth - 4);
+          tip.style.left = `${left}px`; tip.style.top = `${m.top}px`;
+        })
+        .on('pointerleave', () => { tip.hidden = true; guide.attr('visibility', 'hidden'); });
+    }
+
+    return { num, format, when, day, settle, line, tf, utf, state: { combo: null } };
+  })();
+</script>
+
+<script>
+  dash.calc('bt_total', {
+    inputs: ['backtest-resumen'],
+    title: 'Combinaciones del backtest',
+    description: 'Cuántas combinaciones de regla, par y velas se probaron.',
+    fn: (resumen) => resumen.length,
+  });
+  dash.calc('bt_perdedoras', {
+    inputs: ['backtest-resumen'],
+    title: 'Combinaciones con pérdida',
+    description: 'Combinaciones cuyo resultado neto, tras comisiones, es negativo.',
+    fn: (resumen) => resumen.filter((r) => +r.resultado_pct < 0).length,
+  });
+  dash.calc('bt_superan', {
+    inputs: ['backtest-resumen'],
+    title: 'Combinaciones que superan a mantener',
+    description: 'Combinaciones cuyo resultado neto es mayor que comprar al inicio y no vender.',
+    fn: (resumen) => resumen.filter((r) => +r.resultado_pct > +r.mantener_pct).length,
+  });
+
+  dash.draw('kpi', (el) => {
+    const d = dash.data(el.dataset.source);
+    tb.settle(el, d.status);
+    const row = d.status === 'ok' ? d.data[0] : null;
+    const v = row ? row[el.dataset.field] : null;
+    el.textContent = tb.format(v, el.dataset.fmt);
+    if (el.dataset.color === 'sign') {
+      const n = tb.num(v);
+      el.classList.toggle('tb-good', n > 0);
+      el.classList.toggle('tb-bad', n < 0);
+    }
+  });
+
+  dash.draw('calc', (el) => {
+    const d = dash.data(el.dataset.source);
+    tb.settle(el, d.status);
+    el.textContent = d.status === 'ok' && d.data !== null ? tb.format(d.data, 'int') : '—';
+  });
+
+  dash.draw('exportado', (el) => {
+    const d = dash.data('estado');
+    tb.settle(el, d.status);
+    el.textContent = d.status === 'ok' && d.data[0] ? tb.when(d.data[0].exportado) : '—';
+  });
+
+  dash.onData(() => {
+    const d = dash.data('estado');
+    const s = d.status === 'ok' ? d.data[0] : null;
+    const sinProt = s ? tb.num(s.sin_proteccion) > 0 : false;
+    const limite = s ? tb.num(s.perdida_diaria_max) > 0 && tb.num(s.perdida_hoy) >= tb.num(s.perdida_diaria_max) : false;
+    for (const el of document.querySelectorAll('[data-alert]')) {
+      const kind = el.dataset.alert;
+      el.hidden = !s || (kind === 'sinprot' ? !sinProt : kind === 'limite' ? !limite : sinProt || limite);
+    }
+  });
+
+  function cell(tr, text, cls) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    if (cls) td.className = cls;
+    tr.appendChild(td);
+    return td;
+  }
+  function failRow(tbody, status, cols) {
+    tbody.replaceChildren();
+    const tr = document.createElement('tr');
+    const td = cell(tr, status === 'error' ? 'No se pudieron cargar estos datos.' : status === 'ok' ? 'Todavía no hay filas.' : '—');
+    td.colSpan = cols;
+    tbody.appendChild(tr);
+  }
+  const signCls = (v) => (tb.num(v) > 0 ? 'tb-num tb-good' : tb.num(v) < 0 ? 'tb-num tb-bad' : 'tb-num');
+
+  dash.draw('ops', (tbody) => {
+    const d = dash.data('operaciones');
+    if (d.status !== 'ok' || !d.data.length) return failRow(tbody, d.status, 12);
+    tbody.replaceChildren();
+    for (const r of d.data) {
+      const tr = document.createElement('tr');
+      const estados = { open: 'abierta', closed: 'cerrada', pending: 'pendiente', cancelled: 'cancelada' };
+      cell(tr, r.id); cell(tr, r.par); cell(tr, estados[r.estado] ?? r.estado);
+      cell(tr, tb.day(r.apertura)); cell(tr, tb.day(r.cierre));
+      cell(tr, tb.format(r.entrada, 'usd'), 'tb-num'); cell(tr, tb.format(r.stop, 'usd'), 'tb-num');
+      cell(tr, tb.format(r.objetivo, 'usd'), 'tb-num'); cell(tr, tb.format(r.salida, 'usd'), 'tb-num');
+      cell(tr, tb.format(r.resultado_usdt, 'usd-signed'), signCls(r.resultado_usdt));
+      cell(tr, r.motivo_cierre ?? '—');
+      const prot = r.protegida === true || r.protegida === 'true' ? 'sí' : r.protegida === false || r.protegida === 'false' ? 'no' : '—';
+      cell(tr, prot, prot === 'no' ? 'tb-bad' : '');
+      tbody.appendChild(tr);
+    }
+  });
+
+  dash.draw('setups', (tbody) => {
+    const d = dash.data('setups');
+    if (d.status !== 'ok' || !d.data.length) return failRow(tbody, d.status, 9);
+    tbody.replaceChildren();
+    for (const r of d.data) {
+      const tr = document.createElement('tr');
+      cell(tr, r.archivo); cell(tr, r.par ?? '—');
+      cell(tr, tb.format(r.entrada, 'usd'), 'tb-num'); cell(tr, tb.format(r.stop, 'usd'), 'tb-num');
+      cell(tr, tb.format(r.objetivo, 'usd'), 'tb-num'); cell(tr, tb.format(r.rr, 'num'), 'tb-num');
+      cell(tr, r.ejecutado ?? '—');
+      cell(tr, tb.format(r.resultado_usdt, 'usd-signed'), signCls(r.resultado_usdt));
+      cell(tr, r.motivo ?? '—');
+      tbody.appendChild(tr);
+    }
+  });
+
+  dash.draw('bt-table', (tbody) => {
+    const d = dash.data('backtest-resumen');
+    if (d.status !== 'ok' || !d.data.length) return failRow(tbody, d.status, 8);
+    tbody.replaceChildren();
+    for (const r of d.data) {
+      const tr = document.createElement('tr');
+      cell(tr, r.combinacion);
+      cell(tr, tb.format(r.operaciones, 'int'), 'tb-num');
+      cell(tr, tb.format(r.acierto_pct, 'pct'), 'tb-num');
+      cell(tr, tb.format(r.expectativa_r, 'num'), signCls(r.expectativa_r));
+      cell(tr, tb.format(r.resultado_pct, 'pct'), signCls(r.resultado_pct));
+      cell(tr, tb.format(r.caida_max_pct, 'pct'), 'tb-num');
+      cell(tr, tb.format(r.peor_racha, 'int'), 'tb-num');
+      cell(tr, tb.format(r.mantener_pct, 'pct'), 'tb-num');
+      tbody.appendChild(tr);
+    }
+  });
+
+  dash.draw('combo', (sel) => {
+    const d = dash.data('backtest-resumen');
+    const rows = d.status === 'ok' ? d.data : [];
+    sel.replaceChildren(...rows.map((r) => new Option(r.combinacion, r.combinacion)));
+    if (!rows.some((r) => r.combinacion === tb.state.combo)) {
+      const best = rows.slice().sort((a, b) => +b.resultado_pct - +a.resultado_pct)[0];
+      tb.state.combo = best ? best.combinacion : null;
+    }
+    if (tb.state.combo) sel.value = tb.state.combo;
+    sel.onchange = () => { tb.state.combo = sel.value; dash.draw('bt-chart'); };
+  });
+
+  dash.draw('swatch', (el) => { el.style.background = dash.colors[0]; });
+
+  dash.draw('testnet', (el) => {
+    const d = dash.data('capital-testnet');
+    if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'No se pudo cargar la curva.' : '—'; return; }
+    const points = d.data.map((r) => ({ x: new Date(r.fecha), y: +r.capital })).filter((p) => Number.isFinite(p.y));
+    tb.line(el, [{ name: 'Capital', color: dash.colors[0], points }], { xFmt: tb.tf('%d %b %Y, %H:%M') });
+  });
+
+  dash.draw('bt-chart', (el) => {
+    const d = dash.data('backtest-curvas');
+    if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'No se pudo cargar la curva.' : '—'; return; }
+    const parse = d3.utcParse('%Y-%m-%d');
+    const rows = d.data.filter((r) => r.combinacion === tb.state.combo);
+    const regla = rows.map((r) => ({ x: parse(r.semana), y: +r.capital }));
+    const mantener = rows.map((r) => ({ x: parse(r.semana), y: +r.mantener }));
+    tb.line(el, [
+      { name: 'Regla', color: dash.colors[0], points: regla },
+      { name: 'Mantener', color: 'var(--cds-chart-muted)', width: 1.5, points: mantener },
+    ], { xFmt: (v) => `Semana del ${tb.utf('%d %b %Y')(v)}` });
+  });
+</script>

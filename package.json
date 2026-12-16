@@ -10,7 +10,9 @@
     "live": "node src/bot.js --mode live",
     "status": "node src/status.js",
     "history": "node src/history.js",
-    "test": "node --test tests/bot.test.js"
+    "backtest": "node src/backtest.js",
+    "dashboard:export": "node src/export-dashboard.js",
+    "test": "node --test tests/bot.test.js tests/backtest.test.js"
   },
   "dependencies": {
     "ccxt": "^4.4.0"
